@@ -52,6 +52,88 @@ test('empty module list is honoured, not replaced by built-ins', function() {
   assertEqual(p.modules, [], 'modules');
 });
 
+test('dimAfterSeconds defaults to 60', function() {
+  assertEqual(profiles.resolveProfile(settings, 'desk').dimAfterSeconds, 60, 'profile without the key');
+  assertEqual(profiles.resolveProfile({}, null).dimAfterSeconds, 60, 'no profiles block');
+});
+
+test('dimAfterSeconds comes from the resolved profile', function() {
+  var s = { profiles: { 'default': { modules: [], dimAfterSeconds: 30 }, desk: { modules: [], dimAfterSeconds: 300 } } };
+  assertEqual(profiles.resolveProfile(s, 'desk').dimAfterSeconds, 300, 'desk');
+  assertEqual(profiles.resolveProfile(s, 'kitchen').dimAfterSeconds, 30, 'fallback to default');
+});
+
+test('invalid dimAfterSeconds falls back to 60', function() {
+  [0, -5, '300', null, NaN].forEach(function(v) {
+    var s = { profiles: { 'default': { modules: [], dimAfterSeconds: v } } };
+    assertEqual(profiles.resolveProfile(s, null).dimAfterSeconds, 60, String(v));
+  });
+});
+
+test('dimAfterSeconds is capped at what setTimeout can hold', function() {
+  var s = { profiles: { 'default': { modules: [], dimAfterSeconds: 1e9 } } };
+  assertEqual(profiles.resolveProfile(s, null).dimAfterSeconds, 2147483, 'capped');
+});
+
+var displaySettings = {
+  display: { dayStart: '07:00', nightStart: '22:00', dayBrightness: 100, nightBrightness: 30 },
+  profiles: {
+    'default': { modules: [] },
+    office: { modules: [], display: { dayStart: '08:00', nightStart: '24:00' } },
+    dark: { modules: [], display: { nightBrightness: 0 } },
+    broken: { modules: [], display: { dayStart: '0800', nightStart: '25:00', dayBrightness: '80', nightBrightness: 101 } }
+  }
+};
+function displayOf(s, name) {
+  return profiles.displayFor(s, profiles.resolveProfile(s, name));
+}
+function brightnessOf(s, name, time) {
+  return profiles.brightnessAt(displayOf(s, name), time);
+}
+
+test('profile without display uses the global schedule', function() {
+  assertEqual(displayOf(displaySettings, null), displaySettings.display, 'display');
+});
+
+test('profile display overrides only the keys it sets', function() {
+  assertEqual(displayOf(displaySettings, 'office'),
+    { dayStart: '08:00', nightStart: '24:00', dayBrightness: 100, nightBrightness: 30 }, 'display');
+});
+
+test('office 08:00-24:00 is day until midnight while default goes night at 22:00', function() {
+  assertEqual(brightnessOf(displaySettings, 'office', '07:59'), 30, 'office 07:59');
+  assertEqual(brightnessOf(displaySettings, 'office', '08:00'), 100, 'office 08:00');
+  assertEqual(brightnessOf(displaySettings, 'office', '23:59'), 100, 'office 23:59');
+  assertEqual(brightnessOf(displaySettings, 'office', '00:00'), 30, 'office 00:00');
+  assertEqual(brightnessOf(displaySettings, null, '07:30'), 100, 'default 07:30');
+  assertEqual(brightnessOf(displaySettings, null, '22:00'), 30, 'default 22:00');
+});
+
+test('brightness 0 is a value, not a missing one', function() {
+  assertEqual(brightnessOf(displaySettings, 'dark', '23:00'), 0, 'profile night 0');
+  var s = { display: { dayBrightness: 100, nightBrightness: 0 } };
+  assertEqual(brightnessOf(s, null, '23:00'), 0, 'global night 0');
+});
+
+test('invalid profile display values fall back to the global ones', function() {
+  assertEqual(displayOf(displaySettings, 'broken'), displaySettings.display, 'display');
+});
+
+test('missing or invalid global display falls back to built-in defaults', function() {
+  var defaults = { dayStart: '07:00', nightStart: '22:00', dayBrightness: 100, nightBrightness: 30 };
+  assertEqual(displayOf({}, null), defaults, 'no display block');
+  assertEqual(displayOf({ display: { dayStart: 'x', nightBrightness: null } }, null), defaults, 'bad values');
+});
+
+test('a global display change reaches an already-resolved profile', function() {
+  var s = JSON.parse(JSON.stringify(displaySettings));
+  var office = profiles.resolveProfile(s, 'office');
+  s.display.nightBrightness = 10;
+  s.display.dayStart = '06:00';
+  assertEqual(profiles.displayFor(s, office),
+    { dayStart: '08:00', nightStart: '24:00', dayBrightness: 100, nightBrightness: 10 }, 'display');
+});
+
 test('hasModule', function() {
   var p = profiles.resolveProfile(settings, 'desk');
   assertEqual(profiles.hasModule(p, 'quota'), true, 'desk has quota');
