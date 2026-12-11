@@ -109,6 +109,25 @@ test('office 08:00-24:00 is day until midnight while default goes night at 22:00
   assertEqual(brightnessOf(displaySettings, null, '22:00'), 30, 'default 22:00');
 });
 
+test('a day that runs past midnight wraps', function() {
+  var until2 = { dayStart: '08:00', nightStart: '02:00', dayBrightness: 100, nightBrightness: 30 };
+  assertEqual(profiles.brightnessAt(until2, '23:30'), 100, '23:30');
+  assertEqual(profiles.brightnessAt(until2, '01:59'), 100, '01:59');
+  assertEqual(profiles.brightnessAt(until2, '02:00'), 30, '02:00');
+  assertEqual(profiles.brightnessAt(until2, '07:59'), 30, '07:59');
+  assertEqual(profiles.brightnessAt(until2, '08:00'), 100, '08:00');
+  var untilMidnight = { dayStart: '08:00', nightStart: '00:00', dayBrightness: 100, nightBrightness: 30 };
+  assertEqual(profiles.brightnessAt(untilMidnight, '23:59'), 100, '23:59 with nightStart 00:00');
+  assertEqual(profiles.brightnessAt(untilMidnight, '00:00'), 30, '00:00 with nightStart 00:00');
+  assertEqual(profiles.brightnessAt(untilMidnight, '07:59'), 30, '07:59 with nightStart 00:00');
+});
+
+test('equal dayStart and nightStart is always night', function() {
+  var same = { dayStart: '08:00', nightStart: '08:00', dayBrightness: 100, nightBrightness: 30 };
+  assertEqual(profiles.brightnessAt(same, '08:00'), 30, '08:00');
+  assertEqual(profiles.brightnessAt(same, '12:00'), 30, '12:00');
+});
+
 test('brightness 0 is a value, not a missing one', function() {
   assertEqual(brightnessOf(displaySettings, 'dark', '23:00'), 0, 'profile night 0');
   var s = { display: { dayBrightness: 100, nightBrightness: 0 } };

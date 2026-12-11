@@ -88,12 +88,13 @@ function displayFor(settings, profile) {
 }
 
 // Brightness at a client-local "HH:MM": day level from dayStart up to (not
-// including) nightStart, night level otherwise.
+// including) nightStart, night level otherwise. A nightStart earlier than
+// dayStart means the day runs past midnight (08:00-02:00, or 08:00-00:00).
 function brightnessAt(display, time) {
-  if (time >= display.dayStart && time < display.nightStart) {
-    return display.dayBrightness;
-  }
-  return display.nightBrightness;
+  var isDay = display.dayStart <= display.nightStart
+    ? time >= display.dayStart && time < display.nightStart
+    : time >= display.dayStart || time < display.nightStart;
+  return isDay ? display.dayBrightness : display.nightBrightness;
 }
 
 function hasModule(profile, moduleId) {
