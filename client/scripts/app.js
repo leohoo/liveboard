@@ -15,7 +15,7 @@
   var CONNECTION_TIMEOUT = 45000; // 45 seconds (3x keepalive interval)
 
   // Auto-dim settings
-  var dimTimeout = 60000; // 1 minute
+  var dimTimeout = 60000; // 1 minute, until the profile's config arrives
   var serverBrightness = 100;
   var isBoosted = false; // true = 100% brightness from touch
   var dimTimer = null;
@@ -102,6 +102,7 @@
       lastEventTime = Date.now();
       var config = JSON.parse(e.data);
       if (config.serverTime) syncServerTime(config.serverTime);
+      if (config.dimAfterSeconds > 0) setDimTimeout(config.dimAfterSeconds * 1000);
       renderWidgets(config.widgets);
     });
 
@@ -567,6 +568,18 @@
       applyBrightness();
       window.scrollTo(0, 0);
     }, dimTimeout);
+  }
+
+  // Profile's dim delay. If it changed while boosted (page load boosts before
+  // the config arrives), restart the countdown so the new delay applies now.
+  function setDimTimeout(ms) {
+    if (ms === dimTimeout) {
+      return;
+    }
+    dimTimeout = ms;
+    if (isBoosted) {
+      resetDimTimer();
+    }
   }
 
   // Enter native fullscreen (Android/Chrome). Must be called from a user

@@ -7,8 +7,8 @@ A real-time dashboard for repurposing old iPads as home information displays. Bu
 - **Weather** - Current conditions and forecast from tenki.jp
 - **Calendar** - Multiple iCal calendars with badges, recurring events, timezone support
 - **Lunar Calendar** - Chinese lunar date display
-- **Auto-dim** - Touch to wake (100% brightness), dims to day/night setting after 1 minute
-- **Day/Night Mode** - Configurable brightness schedules
+- **Auto-dim** - Touch to wake (100% brightness), dims to day/night setting after 1 minute (per profile: `"dimAfterSeconds"`)
+- **Day/Night Mode** - Configurable brightness schedules (a profile can override them with its own `"display"` block)
 - **Real-time Updates** - Server-Sent Events (SSE) with auto-reconnect
 
 ## Screenshots

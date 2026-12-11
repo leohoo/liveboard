@@ -77,31 +77,21 @@ function metersUpdate() {
   };
 }
 
-// Calculate current brightness based on schedule (using client timezone)
-function getCurrentBrightness() {
+// Calculate a profile's current brightness from its schedule (using client timezone)
+function getCurrentBrightness(profile) {
   var now = timezone.toClientTime(new Date(), clientTzOffset);
 
   var currentTime = (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
                     (now.getMinutes() < 10 ? '0' : '') + now.getMinutes();
 
-  var dayStart = settings.display.dayStart || '07:00';
-  var nightStart = settings.display.nightStart || '22:00';
-  var dayBrightness = settings.display.dayBrightness || 100;
-  var nightBrightness = settings.display.nightBrightness || 30;
-
-  // Check if current time is during day hours
-  if (currentTime >= dayStart && currentTime < nightStart) {
-    return dayBrightness;
-  }
-  return nightBrightness;
+  return profiles.brightnessAt(profiles.displayFor(settings, profile), currentTime);
 }
 
 // Broadcast brightness to all clients
 function broadcastBrightness() {
-  var brightness = getCurrentBrightness();
   var deadClients = [];
   clients.forEach(function(client) {
-    if (!sendEvent(client.res, 'display', { brightness: brightness })) {
+    if (!sendEvent(client.res, 'display', { brightness: getCurrentBrightness(client.profile) })) {
       deadClients.push(client.id);
     }
   });
@@ -323,6 +313,7 @@ app.get('/events', function(req, res) {
   sendEvent(res, 'config', {
     layout: 'single',
     serverTime: Date.now(),
+    dimAfterSeconds: profile.dimAfterSeconds,
     widgets: profile.modules
       .filter(function(id) { return Object.prototype.hasOwnProperty.call(allWidgets, id); })
       .map(function(id) { return allWidgets[id]; })
@@ -339,7 +330,7 @@ app.get('/events', function(req, res) {
   }
 
   // Send current brightness
-  sendEvent(res, 'display', { brightness: getCurrentBrightness() });
+  sendEvent(res, 'display', { brightness: getCurrentBrightness(profile) });
 
   // Keepalive every 15 seconds (Safari timeout prevention)
   var keepaliveInterval = setInterval(function() {
