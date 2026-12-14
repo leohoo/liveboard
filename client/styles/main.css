@@ -384,6 +384,29 @@ html, body {
   margin-top: 18px;
 }
 
+.widget-meters .meters-note {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: baseline;
+  -webkit-align-items: baseline;
+  align-items: baseline;
+  font-size: 17px;
+  opacity: 0.65;
+  margin-top: 6px;
+}
+
+.widget-meters .meters-note-label {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+}
+
+.widget-meters .meters-note-value {
+  white-space: nowrap;
+  margin-left: 12px;
+}
+
 .widget-meters .meters-foot {
   font-size: 14px;
   opacity: 0.45;

@@ -463,6 +463,15 @@
         rowEl.appendChild(sub);
         groupEl.appendChild(rowEl);
       }
+      // Notes: short label/value lines, shown even when the group is unavailable
+      for (var k = 0; g.notes && k < g.notes.length; k++) {
+        var n = g.notes[k];
+        var noteEl = el('div', 'meters-note');
+        noteEl.appendChild(el('span', 'meters-note-label', n.label));
+        noteEl.appendChild(el('span', 'meters-note-value',
+          n.text !== undefined ? n.text : formatWhen(n.at, now)));
+        groupEl.appendChild(noteEl);
+      }
       groupsEl.appendChild(groupEl);
     }
     widget.appendChild(groupsEl);
