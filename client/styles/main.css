@@ -391,6 +391,9 @@ html, body {
   -webkit-box-align: baseline;
   -webkit-align-items: baseline;
   align-items: baseline;
+  /* A value too long to sit beside its label moves to its own line */
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
   font-size: 17px;
   opacity: 0.65;
   margin-top: 6px;
@@ -403,13 +406,15 @@ html, body {
 
 .widget-meters .meters-note-label {
   -webkit-box-flex: 1;
-  -webkit-flex: 1;
-  flex: 1;
+  -webkit-flex: 1 0 auto;
+  flex: 1 0 auto;
+  white-space: nowrap;
+  margin-right: 12px;
 }
 
 .widget-meters .meters-note-value {
   white-space: nowrap;
-  margin-left: 12px;
+  margin-left: auto;
 }
 
 .widget-meters .meters-foot {
