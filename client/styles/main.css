@@ -396,6 +396,11 @@ html, body {
   margin-top: 6px;
 }
 
+/* Keep the next group's heading clear of the last note */
+.widget-meters .meters-note:last-child {
+  margin-bottom: 14px;
+}
+
 .widget-meters .meters-note-label {
   -webkit-box-flex: 1;
   -webkit-flex: 1;
