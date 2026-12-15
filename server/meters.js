@@ -11,13 +11,20 @@
  *       { "name": "Claude", "status": "ok",
  *         "rows": [ { "label": "5-hour", "percent": 83,
  *                     "resetsAt": "2026-11-24T15:19:00+09:00" } ] },
- *       { "name": "Codex", "status": "error", "rows": [] }
+ *       { "name": "Codex", "status": "error", "rows": [],
+ *         "notes": [ { "label": "Last global reset",
+ *                      "at": "2026-12-12T13:09:55+09:00" },
+ *                    { "label": "Reset odds", "text": "6% / 34%" } ] }
  *     ]
  *   }
  *
  * percent is the share LEFT (0-100). resetsAt is optional. A group with
  * status "error" is shown as unavailable while the other groups keep their
  * rows.
+ *
+ * notes is optional: up to 3 short lines shown under a group's rows, each
+ * with a label and exactly one of "at" (an ISO time, shown as a clock time)
+ * or "text". Notes are kept even when the group's status is "error".
  *
  * Push is off unless settings.json has "meters": { "push": true }.
  */
@@ -26,7 +33,9 @@ var LIMITS = {
   groups: 6,
   rows: 8,
   name: 40,
-  label: 40
+  label: 40,
+  notes: 3,
+  text: 40
 };
 
 function isString(v, max) {
@@ -37,6 +46,33 @@ function parseTime(v) {
   if (typeof v !== 'string' || v.length > 40) return null;
   var t = Date.parse(v);
   return isFinite(t) ? t : null;
+}
+
+// Returns { value: [notes] } or { error: message }
+function validateNotes(raw, where) {
+  if (raw === undefined || raw === null) return { value: [] };
+  if (!Array.isArray(raw) || raw.length > LIMITS.notes) {
+    return { error: where + '.notes must be an array of at most ' + LIMITS.notes };
+  }
+  var notes = [];
+  for (var i = 0; i < raw.length; i++) {
+    var n = raw[i];
+    var nw = where + '.notes[' + i + ']';
+    if (!n || typeof n !== 'object') return { error: nw + ' must be an object' };
+    if (!isString(n.label, LIMITS.label)) return { error: nw + '.label must be 1-' + LIMITS.label + ' characters' };
+    var hasAt = n.at !== undefined && n.at !== null;
+    var hasText = n.text !== undefined && n.text !== null;
+    if (hasAt === hasText) return { error: nw + ' must have exactly one of at or text' };
+    if (hasAt) {
+      var at = parseTime(n.at);
+      if (at === null) return { error: nw + '.at must be an ISO 8601 time' };
+      notes.push({ label: n.label, at: at });
+    } else {
+      if (!isString(n.text, LIMITS.text)) return { error: nw + '.text must be 1-' + LIMITS.text + ' characters' };
+      notes.push({ label: n.label, text: n.text });
+    }
+  }
+  return { value: notes };
 }
 
 // Returns { value: normalized } or { error: message }
@@ -80,7 +116,12 @@ function validate(body) {
       }
       rows.push(row);
     }
-    groups.push({ name: g.name, status: g.status, rows: g.status === 'ok' ? rows : [] });
+    var notes = validateNotes(g.notes, where);
+    if (notes.error) return notes;
+
+    var group = { name: g.name, status: g.status, rows: g.status === 'ok' ? rows : [] };
+    if (notes.value.length > 0) group.notes = notes.value;
+    groups.push(group);
   }
 
   // Times are normalized to epoch milliseconds for the client

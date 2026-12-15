@@ -130,6 +130,51 @@ test('invalid push leaves the store unchanged', function() {
   assertEqual(store.get().groups.length, 2, 'unchanged');
 });
 
+test('notes are normalized and kept on ok and error groups', function() {
+  var b = body({});
+  b.groups[0].notes = [{ label: 'Reset odds', text: '6% / 34%', extra: 1 }];
+  b.groups[1].notes = [
+    { label: 'Last global reset', at: '2026-12-12T04:09:55Z' },
+    { label: 'Next global reset', at: '2026-12-15T18:00:00Z', text: null }
+  ];
+  var r = meters.validate(b);
+  assertEqual(r.error, undefined, 'error');
+  assertEqual(r.value.groups[0].notes, [{ label: 'Reset odds', text: '6% / 34%' }], 'text note');
+  assertEqual(r.value.groups[1], { name: 'Codex', status: 'error', rows: [], notes: [
+    { label: 'Last global reset', at: Date.parse('2026-12-12T04:09:55Z') },
+    { label: 'Next global reset', at: Date.parse('2026-12-15T18:00:00Z') }
+  ] }, 'error group keeps notes');
+});
+
+test('absent, null or empty notes leave no notes key', function() {
+  [undefined, null, []].forEach(function(n) {
+    var b = body({});
+    b.groups[0].notes = n;
+    assertEqual('notes' in meters.validate(b).value.groups[0], false, JSON.stringify(n));
+  });
+});
+
+test('bad notes are rejected', function() {
+  function withNotes(notes) {
+    var b = body({});
+    b.groups[1].notes = notes;
+    return b;
+  }
+  var tooMany = [];
+  for (var i = 0; i <= meters.LIMITS.notes; i++) tooMany.push({ label: 'n' + i, text: 'x' });
+  rejects(withNotes(tooMany), 'notes must be an array');
+  rejects(withNotes('x'), 'notes must be an array');
+  rejects(withNotes(['x']), 'notes[0] must be an object');
+  rejects(withNotes([{ text: 'x' }]), 'label');
+  rejects(withNotes([{ label: 'l' }]), 'exactly one of at or text');
+  rejects(withNotes([{ label: 'l', at: null, text: null }]), 'exactly one of at or text');
+  rejects(withNotes([{ label: 'l', at: '2026-12-12T04:09:55Z', text: 'x' }]), 'exactly one of at or text');
+  rejects(withNotes([{ label: 'l', at: 'soon' }]), '.at must be');
+  rejects(withNotes([{ label: 'l', text: '' }]), '.text must be');
+  rejects(withNotes([{ label: 'l', text: 5 }]), '.text must be');
+  rejects(withNotes([{ label: 'l', text: new Array(meters.LIMITS.text + 2).join('x') }]), '.text must be');
+});
+
 var passed = 0, failed = 0;
 tests.forEach(function(t) {
   try { t.fn(); console.log('✓ ' + t.name); passed++; }

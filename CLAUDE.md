@@ -53,7 +53,7 @@ liveboard/
 - `GET /api/settings` - Get settings (calendar URLs masked)
 - `POST /api/settings` - Update settings
 - `POST /reload` - Force all clients to reload
-- `POST /api/push/meters` - Replace the meters widget's data (off unless `"meters": {"push": true}`; format in server/meters.js)
+- `POST /api/push/meters` - Replace the meters widget's data (off unless `"meters": {"push": true}`; rows plus optional per-group notes; format in server/meters.js)
 - `GET /status` - Health check
 
 ## Key Libraries

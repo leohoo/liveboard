@@ -384,6 +384,39 @@ html, body {
   margin-top: 18px;
 }
 
+.widget-meters .meters-note {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: baseline;
+  -webkit-align-items: baseline;
+  align-items: baseline;
+  /* A value too long to sit beside its label moves to its own line */
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  font-size: 17px;
+  opacity: 0.65;
+  margin-top: 6px;
+}
+
+/* Keep the next group's heading clear of the last note */
+.widget-meters .meters-note:last-child {
+  margin-bottom: 14px;
+}
+
+.widget-meters .meters-note-label {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1 0 auto;
+  flex: 1 0 auto;
+  white-space: nowrap;
+  margin-right: 12px;
+}
+
+.widget-meters .meters-note-value {
+  white-space: nowrap;
+  margin-left: auto;
+}
+
 .widget-meters .meters-foot {
   font-size: 14px;
   opacity: 0.45;
