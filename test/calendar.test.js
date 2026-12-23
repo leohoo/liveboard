@@ -323,5 +323,93 @@ if (!declinedSeriesResult.today.some(function(e) { return e.summary.indexOf('Res
   passed = false;
 }
 
+// Last good data store
+console.log('\n=== Last Good Data Test ===\n');
+
+function check(name, ok) {
+  console.log((ok ? 'PASS: ' : 'FAIL: ') + name);
+  if (!ok) passed = false;
+}
+
+function allDayICS(summary, daysFromNow) {
+  var d = new Date();
+  d.setDate(d.getDate() + daysFromNow);
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:' + summary,
+    'DTSTART;VALUE=DATE:' + formatICSTime(d).split('T')[0],
+    'SUMMARY:' + summary, 'END:VEVENT', 'END:VCALENDAR'
+  ].join('\r\n');
+}
+
+function rejects(store, data) {
+  try { store.update('url-a', data, '', null, null); } catch (e) { return true; }
+  return false;
+}
+
+var store = calendar.createStore();
+check('No fallback before the first good fetch', store.fallback('url-a', '', null, null) === null);
+
+store.update('url-a', allDayICS('Trip', 1), 'A', null, null);
+var kept = store.fallback('url-a', 'A', null, null);
+check('Fallback returns the last good events', kept.tomorrow.length === 1 && kept.tomorrow[0].summary === 'Trip' && kept.tomorrow[0].badge === 'A');
+check('Fallback is per calendar', store.fallback('url-b', '', null, null) === null);
+
+check('An error page is rejected', rejects(store, '<html>Sorry</html>'));
+check('An empty body is rejected', rejects(store, ''));
+check('Events without a VCALENDAR wrapper are rejected', rejects(store, 'BEGIN:VEVENT\r\nUID:bare\r\nSUMMARY:Bare\r\nEND:VEVENT'));
+check('A cut-off calendar is rejected', rejects(store, allDayICS('Cut', 1).split('END:VEVENT')[0]));
+kept = store.fallback('url-a', '', null, null);
+check('Rejected data does not replace the last good data', kept.tomorrow.length === 1 && kept.tomorrow[0].summary === 'Trip');
+
+// Move the clock forward a day: yesterday's "tomorrow" has to become "today"
+var RealDate = Date;
+var DAY = 24 * 60 * 60 * 1000;
+function NextDayDate(a, b, c, d, e, f, g) {
+  switch (arguments.length) {
+    case 0: return new RealDate(RealDate.now() + DAY);
+    case 1: return new RealDate(a);
+    default: return new RealDate(a, b, c === undefined ? 1 : c, d || 0, e || 0, f || 0, g || 0);
+  }
+}
+NextDayDate.UTC = RealDate.UTC;
+NextDayDate.now = function() { return RealDate.now() + DAY; };
+NextDayDate.prototype = RealDate.prototype;
+// A daily series whose exception in two days has no DTSTART: it parses today,
+// but throws once that day is in the today/tomorrow window
+function brokenLaterICS() {
+  function dayAt(daysFromNow) {
+    var d = new Date();
+    d.setDate(d.getDate() + daysFromNow);
+    return formatICSTime(d).split('T')[0] + 'T235000';
+  }
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT', 'UID:broken', 'DTSTART:' + dayAt(-3), 'RRULE:FREQ=DAILY', 'SUMMARY:Series', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:broken', 'RECURRENCE-ID:' + dayAt(2), 'SUMMARY:No start', 'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+}
+var brokenData = brokenLaterICS();
+store.update('url-broken', brokenData, '', null, null);
+var brokenThrows = false;
+var brokenFallback;
+
+global.Date = NextDayDate;
+try {
+  kept = store.fallback('url-a', '', null, null);
+  try { calendar.parseICS(brokenData, '', null, null); } catch (e) { brokenThrows = true; }
+  try { brokenFallback = store.fallback('url-broken', '', null, null); } catch (e) { brokenFallback = e; }
+} finally {
+  global.Date = RealDate;
+}
+check('Fallback moves to the right day after midnight', kept.today.length === 1 && kept.tomorrow.length === 0);
+check('Saved data that stops parsing gives no fallback instead of throwing', brokenThrows && brokenFallback === null);
+
+store.update('url-a', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR', '', null, null);
+check('A calendar that is now empty replaces the old events', store.fallback('url-a', '', null, null).tomorrow.length === 0);
+
+store.retain(['url-b']);
+check('Removed calendars are forgotten', store.fallback('url-a', '', null, null) === null);
+
 console.log('\n' + (passed ? 'All tests passed!' : 'Some tests failed!'));
 process.exit(passed ? 0 : 1);
