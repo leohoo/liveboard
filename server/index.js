@@ -60,6 +60,7 @@ var weatherData = {
 
 // Calendar data cache
 var calendarEvents = { today: [], tomorrow: [] };
+var calendarStore = calendar.createStore();
 
 // Latest pushed meters (in memory; the pusher resends on its own schedule)
 var meterStore = meters.createStore();
@@ -121,6 +122,8 @@ function fetchCalendar() {
     return;
   }
 
+  calendarStore.retain(calendars.map(function(cal) { return cal.url; }));
+
   var pending = calendars.length;
   var allEvents = { today: [], tomorrow: [] };
 
@@ -130,31 +133,54 @@ function fetchCalendar() {
       return;
     }
 
-    https.get(cal.url, function(res) {
-      res.setEncoding('utf8');
-      var icsData = '';
-      res.on('data', function(chunk) { icsData += chunk; });
-      res.on('end', function() {
-        try {
-          var ownerEmail = extractOwnerEmail(cal.url);
-          var events = calendar.parseICS(icsData, cal.badge, clientTzOffset, ownerEmail);
-          allEvents.today = allEvents.today.concat(events.today);
-          allEvents.tomorrow = allEvents.tomorrow.concat(events.tomorrow);
-        } catch (e) {
-          console.error('Calendar parse error (' + cal.name + '):', e);
-        }
+    var ownerEmail = extractOwnerEmail(cal.url);
+    var finished = false;
 
-        pending--;
-        if (pending === 0) {
-          finishCalendarUpdate(allEvents);
-        }
-      });
-    }).on('error', function(e) {
-      console.error('Calendar fetch error (' + cal.name + '):', e.message);
+    function finish(events) {
+      if (finished) return;
+      finished = true;
+      if (events) {
+        allEvents.today = allEvents.today.concat(events.today);
+        allEvents.tomorrow = allEvents.tomorrow.concat(events.tomorrow);
+      }
       pending--;
       if (pending === 0) {
         finishCalendarUpdate(allEvents);
       }
+    }
+
+    // Keep showing the calendar's last good events when a refresh fails
+    function fail(kind, detail) {
+      if (finished) return;
+      var events = calendarStore.fallback(cal.url, cal.badge, clientTzOffset, ownerEmail);
+      console.error('Calendar ' + kind + ' error (' + cal.name + '):', detail,
+        events ? '- using last good data' : '- no earlier data');
+      finish(events);
+    }
+
+    https.get(cal.url, function(res) {
+      if (res.statusCode !== 200) {
+        res.resume();
+        fail('fetch', 'HTTP ' + res.statusCode);
+        return;
+      }
+
+      res.setEncoding('utf8');
+      var icsData = '';
+      res.on('data', function(chunk) { icsData += chunk; });
+      res.on('error', function(e) { fail('fetch', e.message); });
+      res.on('end', function() {
+        var events;
+        try {
+          events = calendarStore.update(cal.url, icsData, cal.badge, clientTzOffset, ownerEmail);
+        } catch (e) {
+          fail('parse', e);
+          return;
+        }
+        finish(events);
+      });
+    }).on('error', function(e) {
+      fail('fetch', e.message);
     });
   });
 }

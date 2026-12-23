@@ -295,6 +295,42 @@ function parseICS(icsData, badge, tzOffset, ownerEmail) {
   return result;
 }
 
+/**
+ * Remembers each calendar's last good ICS data, so a failed fetch doesn't
+ * blank its events. The raw data is kept, not the parsed events, because
+ * "today" and "tomorrow" have to be worked out again on every refresh.
+ */
+function createStore() {
+  var lastGood = {}; // url -> ICS data
+
+  return {
+    /**
+     * Events from freshly fetched data. Throws if it isn't a calendar,
+     * leaving the last good data in place.
+     */
+    update: function(url, icsData, badge, tzOffset, ownerEmail) {
+      if (icsData.indexOf('BEGIN:VCALENDAR') === -1) throw new Error('Not an ICS calendar');
+      var events = parseICS(icsData, badge, tzOffset, ownerEmail);
+      lastGood[url] = icsData;
+      return events;
+    },
+
+    /** Events from the last good data, or null if there is none. */
+    fallback: function(url, badge, tzOffset, ownerEmail) {
+      if (!Object.prototype.hasOwnProperty.call(lastGood, url)) return null;
+      return parseICS(lastGood[url], badge, tzOffset, ownerEmail);
+    },
+
+    /** Forget calendars that are no longer configured. */
+    retain: function(urls) {
+      Object.keys(lastGood).forEach(function(url) {
+        if (urls.indexOf(url) === -1) delete lastGood[url];
+      });
+    }
+  };
+}
+
 module.exports = {
-  parseICS: parseICS
+  parseICS: parseICS,
+  createStore: createStore
 };
