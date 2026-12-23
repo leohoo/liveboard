@@ -154,7 +154,7 @@ function fetchCalendar() {
       if (finished) return;
       var events = calendarStore.fallback(cal.url, cal.badge, clientTzOffset, ownerEmail);
       console.error('Calendar ' + kind + ' error (' + cal.name + '):', detail,
-        events ? '- using last good data' : '- no earlier data');
+        events ? '- using last good data' : '- no usable earlier data');
       finish(events);
     }
 
@@ -174,7 +174,7 @@ function fetchCalendar() {
         try {
           events = calendarStore.update(cal.url, icsData, cal.badge, clientTzOffset, ownerEmail);
         } catch (e) {
-          fail('parse', e);
+          fail('parse', e.message);
           return;
         }
         finish(events);

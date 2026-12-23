@@ -356,6 +356,7 @@ check('Fallback is per calendar', store.fallback('url-b', '', null, null) === nu
 
 check('An error page is rejected', rejects(store, '<html>Sorry</html>'));
 check('An empty body is rejected', rejects(store, ''));
+check('Events without a VCALENDAR wrapper are rejected', rejects(store, 'BEGIN:VEVENT\r\nUID:bare\r\nSUMMARY:Bare\r\nEND:VEVENT'));
 check('A cut-off calendar is rejected', rejects(store, allDayICS('Cut', 1).split('END:VEVENT')[0]));
 kept = store.fallback('url-a', '', null, null);
 check('Rejected data does not replace the last good data', kept.tomorrow.length === 1 && kept.tomorrow[0].summary === 'Trip');
@@ -373,13 +374,36 @@ function NextDayDate(a, b, c, d, e, f, g) {
 NextDayDate.UTC = RealDate.UTC;
 NextDayDate.now = function() { return RealDate.now() + DAY; };
 NextDayDate.prototype = RealDate.prototype;
+// A daily series whose exception in two days has no DTSTART: it parses today,
+// but throws once that day is in the today/tomorrow window
+function brokenLaterICS() {
+  function dayAt(daysFromNow) {
+    var d = new Date();
+    d.setDate(d.getDate() + daysFromNow);
+    return formatICSTime(d).split('T')[0] + 'T235000';
+  }
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT', 'UID:broken', 'DTSTART:' + dayAt(-3), 'RRULE:FREQ=DAILY', 'SUMMARY:Series', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:broken', 'RECURRENCE-ID:' + dayAt(2), 'SUMMARY:No start', 'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+}
+var brokenData = brokenLaterICS();
+store.update('url-broken', brokenData, '', null, null);
+var brokenThrows = false;
+var brokenFallback;
+
 global.Date = NextDayDate;
 try {
   kept = store.fallback('url-a', '', null, null);
+  try { calendar.parseICS(brokenData, '', null, null); } catch (e) { brokenThrows = true; }
+  try { brokenFallback = store.fallback('url-broken', '', null, null); } catch (e) { brokenFallback = e; }
 } finally {
   global.Date = RealDate;
 }
 check('Fallback moves to the right day after midnight', kept.today.length === 1 && kept.tomorrow.length === 0);
+check('Saved data that stops parsing gives no fallback instead of throwing', brokenThrows && brokenFallback === null);
 
 store.update('url-a', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR', '', null, null);
 check('A calendar that is now empty replaces the old events', store.fallback('url-a', '', null, null).tomorrow.length === 0);

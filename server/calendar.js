@@ -315,10 +315,17 @@ function createStore() {
       return events;
     },
 
-    /** Events from the last good data, or null if there is none. */
+    /**
+     * Events from the last good data, or null if there is none. Also null if
+     * it no longer parses: a malformed entry is only read once its day comes.
+     */
     fallback: function(url, badge, tzOffset, ownerEmail) {
       if (!Object.prototype.hasOwnProperty.call(lastGood, url)) return null;
-      return parseICS(lastGood[url], badge, tzOffset, ownerEmail);
+      try {
+        return parseICS(lastGood[url], badge, tzOffset, ownerEmail);
+      } catch (e) {
+        return null;
+      }
     },
 
     /** Forget calendars that are no longer configured. */
