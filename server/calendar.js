@@ -295,13 +295,16 @@ function parseICS(icsData, badge, tzOffset, ownerEmail) {
   return result;
 }
 
+// A failing calendar is marked on the board once its data is older than this
+var STALE_AFTER_MS = 30 * 60 * 1000;
+
 /**
  * Remembers each calendar's last good ICS data, so a failed fetch doesn't
  * blank its events. The raw data is kept, not the parsed events, because
  * "today" and "tomorrow" have to be worked out again on every refresh.
  */
 function createStore() {
-  var lastGood = {}; // url -> ICS data
+  var lastGood = {}; // url -> { ics, at (ms), failing }
 
   return {
     /**
@@ -311,22 +314,37 @@ function createStore() {
     update: function(url, icsData, badge, tzOffset, ownerEmail) {
       if (icsData.indexOf('BEGIN:VCALENDAR') === -1) throw new Error('Not an ICS calendar');
       var events = parseICS(icsData, badge, tzOffset, ownerEmail);
-      lastGood[url] = icsData;
+      lastGood[url] = { ics: icsData, at: Date.now(), failing: false };
       return events;
     },
 
     /**
-     * Events from the last good data, as { events, error }. Never throws.
+     * For a failed refresh: events from the last good data, as
+     * { events, error }. Marks the calendar as failing. Never throws.
      * Without saved data both are null. If the saved data no longer parses (a
      * malformed entry is only read once its day comes), error says why.
      */
     fallback: function(url, badge, tzOffset, ownerEmail) {
       if (!Object.prototype.hasOwnProperty.call(lastGood, url)) return { events: null, error: null };
+      lastGood[url].failing = true;
       try {
-        return { events: parseICS(lastGood[url], badge, tzOffset, ownerEmail), error: null };
+        return { events: parseICS(lastGood[url].ics, badge, tzOffset, ownerEmail), error: null };
       } catch (e) {
         return { events: null, error: e.message };
       }
+    },
+
+    /**
+     * Which of these calendars are failing with data older than 30 minutes,
+     * as [{ name, lastGood (ms) }]. One that never loaded is not listed.
+     */
+    stale: function(calendars) {
+      return calendars.filter(function(cal) {
+        var saved = Object.prototype.hasOwnProperty.call(lastGood, cal.url) && lastGood[cal.url];
+        return saved && saved.failing && Date.now() - saved.at > STALE_AFTER_MS;
+      }).map(function(cal) {
+        return { name: cal.name || 'Calendar', lastGood: lastGood[cal.url].at };
+      });
     },
 
     /** Forget calendars that are no longer configured. */
