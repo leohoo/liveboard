@@ -454,6 +454,11 @@ check('Only configured calendars are listed', staleAt(36, [family]) === JSON.str
   { name: 'Family', lastGood: loadedAt + 5 * MINUTE }]));
 load(work.url, 40);
 check('A good fetch clears the mark', staleAt(100, [work]) === '[]');
+store.fallback(work.url, '', null, null);
+check('A later good fetch moves the last good time forward', staleAt(60, [work]) === '[]' &&
+  staleAt(71, [work]) === JSON.stringify([{ name: 'Work', lastGood: loadedAt + 40 * MINUTE }]));
+check('A calendar without a name is listed as "Calendar"',
+  staleAt(71, [{ url: work.url }]) === JSON.stringify([{ name: 'Calendar', lastGood: loadedAt + 40 * MINUTE }]));
 
 console.log('\n' + (passed ? 'All tests passed!' : 'Some tests failed!'));
 process.exit(passed ? 0 : 1);
