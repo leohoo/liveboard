@@ -316,15 +316,16 @@ function createStore() {
     },
 
     /**
-     * Events from the last good data, or null if there is none. Also null if
-     * it no longer parses: a malformed entry is only read once its day comes.
+     * Events from the last good data, as { events, error }. Never throws.
+     * Without saved data both are null. If the saved data no longer parses (a
+     * malformed entry is only read once its day comes), error says why.
      */
     fallback: function(url, badge, tzOffset, ownerEmail) {
-      if (!Object.prototype.hasOwnProperty.call(lastGood, url)) return null;
+      if (!Object.prototype.hasOwnProperty.call(lastGood, url)) return { events: null, error: null };
       try {
-        return parseICS(lastGood[url], badge, tzOffset, ownerEmail);
+        return { events: parseICS(lastGood[url], badge, tzOffset, ownerEmail), error: null };
       } catch (e) {
-        return null;
+        return { events: null, error: e.message };
       }
     },
 

@@ -62,6 +62,10 @@ var weatherData = {
 var calendarEvents = { today: [], tomorrow: [] };
 var calendarStore = calendar.createStore();
 
+// Give up on a calendar request after this long without receiving anything.
+// Not a limit on the whole download: a large calendar may take longer.
+var CALENDAR_IDLE_TIMEOUT_MS = 30 * 1000;
+
 // Latest pushed meters (in memory; the pusher resends on its own schedule)
 var meterStore = meters.createStore();
 var METERS_STALE_DEFAULT_MINUTES = 15;
@@ -116,23 +120,27 @@ function extractOwnerEmail(url) {
 
 // Fetch calendar events from all configured calendars
 function fetchCalendar() {
-  var calendars = settings.calendars || [];
+  var configured = settings.calendars;
+  var calendars = (configured || []).filter(function(cal) { return cal.url; });
+
+  calendarStore.retain(calendars.map(function(cal) { return cal.url; }));
+
   if (calendars.length === 0) {
     console.log('No calendars configured');
+    finishCalendarUpdate({ today: [], tomorrow: [] });
     return;
   }
 
-  calendarStore.retain(calendars.map(function(cal) { return cal.url; }));
+  // Saving settings starts a new refresh. One still waiting for the old
+  // calendar list must not put removed calendars back.
+  function superseded() {
+    return settings.calendars !== configured;
+  }
 
   var pending = calendars.length;
   var allEvents = { today: [], tomorrow: [] };
 
   calendars.forEach(function(cal) {
-    if (!cal.url) {
-      pending--;
-      return;
-    }
-
     var ownerEmail = extractOwnerEmail(cal.url);
     var finished = false;
 
@@ -151,14 +159,16 @@ function fetchCalendar() {
 
     // Keep showing the calendar's last good events when a refresh fails
     function fail(kind, detail) {
-      if (finished) return;
-      var events = calendarStore.fallback(cal.url, cal.badge, clientTzOffset, ownerEmail);
-      console.error('Calendar ' + kind + ' error (' + cal.name + '):', detail,
-        events ? '- using last good data' : '- no usable earlier data');
-      finish(events);
+      if (finished || superseded()) return;
+      var saved = calendarStore.fallback(cal.url, cal.badge, clientTzOffset, ownerEmail);
+      var outcome = saved.events ? '- using last good data'
+        : saved.error ? '- last good data no longer parses: ' + saved.error
+        : '- no earlier data';
+      console.error('Calendar ' + kind + ' error (' + cal.name + '):', detail, outcome);
+      finish(saved.events);
     }
 
-    https.get(cal.url, function(res) {
+    var request = https.get(cal.url, { timeout: CALENDAR_IDLE_TIMEOUT_MS }, function(res) {
       if (res.statusCode !== 200) {
         res.resume();
         fail('fetch', 'HTTP ' + res.statusCode);
@@ -170,6 +180,7 @@ function fetchCalendar() {
       res.on('data', function(chunk) { icsData += chunk; });
       res.on('error', function(e) { fail('fetch', e.message); });
       res.on('end', function() {
+        if (superseded()) return;
         var events;
         try {
           events = calendarStore.update(cal.url, icsData, cal.badge, clientTzOffset, ownerEmail);
@@ -179,8 +190,10 @@ function fetchCalendar() {
         }
         finish(events);
       });
-    }).on('error', function(e) {
-      fail('fetch', e.message);
+    });
+    request.on('error', function(e) { fail('fetch', e.message); });
+    request.on('timeout', function() {
+      request.destroy(new Error('no data for ' + CALENDAR_IDLE_TIMEOUT_MS / 1000 + ' seconds'));
     });
   });
 }

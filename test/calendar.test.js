@@ -6,6 +6,11 @@
  */
 
 var calendar = require('../server/calendar');
+var timezone = require('../server/timezone');
+
+// The offset the parsing tests pass to parseICS. "Today" and clock times in
+// those tests are in this offset, whatever the machine's time zone is.
+var TEST_TZ_OFFSET = -540; // JST
 
 // Build a Date at least `minutesFromNow` in the future, clamped to stay
 // within today (so tests don't roll into tomorrow) and to survive the
@@ -15,7 +20,9 @@ function futureTodayAt(minutesFromNow) {
   var d = new Date();
   d.setSeconds(0, 0);
   d.setMinutes(d.getMinutes() + minutesFromNow);
-  var endOfDay = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 0);
+  var clientNow = timezone.toClientTime(new Date(), TEST_TZ_OFFSET);
+  var endOfDay = new Date(Date.UTC(clientNow.getFullYear(), clientNow.getMonth(),
+    clientNow.getDate(), 23, 59) + TEST_TZ_OFFSET * 60000);
   return d > endOfDay ? endOfDay : d;
 }
 
@@ -28,7 +35,8 @@ function formatICSTime(d) {
   return year + month + day + 'T' + hour + min + '00';
 }
 
-function formatClockTime(d) {
+function formatClockTime(date) {
+  var d = timezone.toClientTime(date, TEST_TZ_OFFSET);
   var hour = (d.getHours() < 10 ? '0' : '') + d.getHours();
   var min = (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
   return hour + ':' + min;
@@ -63,7 +71,7 @@ console.log('Test: Recurring event starting 5 years ago (1825+ occurrences)\n');
 
 // Test the actual parseICS function
 var start = Date.now();
-var result = calendar.parseICS(icsData, 'test', -540); // JST timezone
+var result = calendar.parseICS(icsData, 'test', TEST_TZ_OFFSET); // JST timezone
 var elapsed = Date.now() - start;
 
 console.log('Results:');
@@ -165,7 +173,7 @@ function createRescheduledExceptionICS() {
 
 var exceptionData = createRescheduledExceptionICS();
 var exceptionICS = exceptionData.ics;
-var exceptionResult = calendar.parseICS(exceptionICS, 'test', -540);
+var exceptionResult = calendar.parseICS(exceptionICS, 'test', TEST_TZ_OFFSET);
 
 console.log('Test: Recurrence ended yesterday, but one occurrence rescheduled to today\n');
 console.log('Results:');
@@ -229,8 +237,8 @@ function createDeclinedSingleEventICS() {
 }
 
 var declinedICS = createDeclinedSingleEventICS();
-var declinedResultFiltered = calendar.parseICS(declinedICS, 'test', -540, OWNER_EMAIL);
-var declinedResultUnfiltered = calendar.parseICS(declinedICS, 'test', -540, null);
+var declinedResultFiltered = calendar.parseICS(declinedICS, 'test', TEST_TZ_OFFSET, OWNER_EMAIL);
+var declinedResultUnfiltered = calendar.parseICS(declinedICS, 'test', TEST_TZ_OFFSET, null);
 
 console.log('Test: Single event declined by calendar owner is hidden when ownerEmail is passed\n');
 
@@ -310,7 +318,7 @@ function createDeclinedSeriesWithExceptionICS() {
 }
 
 var declinedSeriesICS = createDeclinedSeriesWithExceptionICS();
-var declinedSeriesResult = calendar.parseICS(declinedSeriesICS, 'test', -540, OWNER_EMAIL);
+var declinedSeriesResult = calendar.parseICS(declinedSeriesICS, 'test', TEST_TZ_OFFSET, OWNER_EMAIL);
 
 console.log('Test: Owner declined the whole series; a rescheduled exception with no RSVP data of its own should stay hidden\n');
 console.log('Results:');
@@ -347,18 +355,19 @@ function rejects(store, data) {
 }
 
 var store = calendar.createStore();
-check('No fallback before the first good fetch', store.fallback('url-a', '', null, null) === null);
+function isEmptyFallback(result) { return result.events === null && result.error === null; }
+check('No fallback before the first good fetch', isEmptyFallback(store.fallback('url-a', '', null, null)));
 
 store.update('url-a', allDayICS('Trip', 1), 'A', null, null);
-var kept = store.fallback('url-a', 'A', null, null);
+var kept = store.fallback('url-a', 'A', null, null).events;
 check('Fallback returns the last good events', kept.tomorrow.length === 1 && kept.tomorrow[0].summary === 'Trip' && kept.tomorrow[0].badge === 'A');
-check('Fallback is per calendar', store.fallback('url-b', '', null, null) === null);
+check('Fallback is per calendar', isEmptyFallback(store.fallback('url-b', '', null, null)));
 
 check('An error page is rejected', rejects(store, '<html>Sorry</html>'));
 check('An empty body is rejected', rejects(store, ''));
 check('Events without a VCALENDAR wrapper are rejected', rejects(store, 'BEGIN:VEVENT\r\nUID:bare\r\nSUMMARY:Bare\r\nEND:VEVENT'));
 check('A cut-off calendar is rejected', rejects(store, allDayICS('Cut', 1).split('END:VEVENT')[0]));
-kept = store.fallback('url-a', '', null, null);
+kept = store.fallback('url-a', '', null, null).events;
 check('Rejected data does not replace the last good data', kept.tomorrow.length === 1 && kept.tomorrow[0].summary === 'Trip');
 
 // Move the clock forward a day: yesterday's "tomorrow" has to become "today"
@@ -396,20 +405,23 @@ var brokenFallback;
 
 global.Date = NextDayDate;
 try {
-  kept = store.fallback('url-a', '', null, null);
+  kept = store.fallback('url-a', '', null, null).events;
   try { calendar.parseICS(brokenData, '', null, null); } catch (e) { brokenThrows = true; }
   try { brokenFallback = store.fallback('url-broken', '', null, null); } catch (e) { brokenFallback = e; }
 } finally {
   global.Date = RealDate;
 }
 check('Fallback moves to the right day after midnight', kept.today.length === 1 && kept.tomorrow.length === 0);
-check('Saved data that stops parsing gives no fallback instead of throwing', brokenThrows && brokenFallback === null);
+check('Saved data that stops parsing gives no fallback instead of throwing', brokenThrows && brokenFallback.events === null);
+check('and says why, unlike having no data', typeof brokenFallback.error === 'string' && brokenFallback.error !== '');
 
 store.update('url-a', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR', '', null, null);
-check('A calendar that is now empty replaces the old events', store.fallback('url-a', '', null, null).tomorrow.length === 0);
+check('A calendar that is now empty replaces the old events', store.fallback('url-a', '', null, null).events.tomorrow.length === 0);
 
-store.retain(['url-b']);
-check('Removed calendars are forgotten', store.fallback('url-a', '', null, null) === null);
+store.retain(['url-a']);
+check('Configured calendars are kept', store.fallback('url-a', '', null, null).events !== null);
+store.retain([]);
+check('Removed calendars are forgotten, including the last one', isEmptyFallback(store.fallback('url-a', '', null, null)));
 
 console.log('\n' + (passed ? 'All tests passed!' : 'Some tests failed!'));
 process.exit(passed ? 0 : 1);
