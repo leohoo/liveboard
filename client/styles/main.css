@@ -247,6 +247,14 @@ html, body {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* Calendars that keep failing to load; same look as a stale meters footer */
+.widget-calendar .calendar-foot {
+  font-size: 18px;
+  color: #ffb74d;
+  text-align: right;
+  margin-top: 2px;
+}
+
 /* Connection status */
 #status {
   position: fixed;

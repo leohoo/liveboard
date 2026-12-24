@@ -254,13 +254,18 @@ function broadcastToModule(moduleId, event, data) {
   }
 }
 
-// Broadcast calendar to clients showing it
-function broadcastCalendar() {
-  broadcastToModule('calendar', 'update', {
+function calendarUpdate() {
+  return {
     id: 'calendar',
     today: calendarEvents.today,
-    tomorrow: calendarEvents.tomorrow
-  });
+    tomorrow: calendarEvents.tomorrow,
+    stale: calendarStore.stale(settings.calendars || [])
+  };
+}
+
+// Broadcast calendar to clients showing it
+function broadcastCalendar() {
+  broadcastToModule('calendar', 'update', calendarUpdate());
 }
 
 // Fetch weather from tenki.jp
@@ -341,12 +346,7 @@ app.get('/events', function(req, res) {
   var allWidgets = {
     date: { id: 'date', type: 'date', value: '' },
     weather: Object.assign({ type: 'weather' }, weatherUpdate()),
-    calendar: {
-      id: 'calendar',
-      type: 'calendar',
-      today: calendarEvents.today,
-      tomorrow: calendarEvents.tomorrow
-    },
+    calendar: Object.assign({ type: 'calendar' }, calendarUpdate()),
     meters: Object.assign({ type: 'meters' }, metersUpdate())
   };
   sendEvent(res, 'config', {

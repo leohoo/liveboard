@@ -282,7 +282,26 @@
 
     widget.appendChild(tomorrowSection);
 
+    renderCalendarFoot(widget, config.stale || []);
+
     return widget;
+  }
+
+  // "Work, Family as of 14:05": calendars that keep failing to load, with the
+  // oldest of their last good times. No footer when there are none.
+  function renderCalendarFoot(widget, stale) {
+    var foot = widget.querySelector('.calendar-foot');
+    if (foot) widget.removeChild(foot);
+    if (stale.length === 0) return;
+
+    var names = [];
+    var oldest = stale[0].lastGood;
+    for (var i = 0; i < stale.length; i++) {
+      names.push(stale[i].name);
+      oldest = Math.min(oldest, stale[i].lastGood);
+    }
+    widget.appendChild(el('div', 'calendar-foot',
+      names.join(', ') + ' as of ' + formatWhen(oldest, serverNow())));
   }
 
   // Render calendar events list
@@ -508,6 +527,7 @@
       var tomorrowEl = widget.querySelector('.calendar-tomorrow-events');
       if (tomorrowEl) renderCalendarEvents(tomorrowEl, data.tomorrow, 'No events tomorrow');
     }
+    if (data.stale !== undefined) renderCalendarFoot(widget, data.stale);
 
     // Weather widget update
     if (data.temp !== undefined) {

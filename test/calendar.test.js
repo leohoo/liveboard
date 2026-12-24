@@ -423,5 +423,37 @@ check('Configured calendars are kept', store.fallback('url-a', '', null, null).e
 store.retain([]);
 check('Removed calendars are forgotten, including the last one', isEmptyFallback(store.fallback('url-a', '', null, null)));
 
+// Stale calendars: failing, with data older than 30 minutes
+var MINUTE = 60 * 1000;
+var loadedAt = Date.now();
+var realNow = Date.now;
+function staleAt(minutes, calendars) {
+  Date.now = function() { return loadedAt + minutes * MINUTE; };
+  try { return JSON.stringify(store.stale(calendars)); } finally { Date.now = realNow; }
+}
+function load(url, minutes) {
+  Date.now = function() { return loadedAt + minutes * MINUTE; };
+  try { store.update(url, allDayICS('Trip', 1), '', null, null); } finally { Date.now = realNow; }
+}
+var work = { name: 'Work', url: 'url-work' };
+var family = { name: 'Family', url: 'url-family' };
+var never = { name: 'Never', url: 'url-never' };
+var all = [work, family, never];
+load(work.url, 0);
+load(family.url, 5);
+check('Old data is not stale while the calendar is not failing', staleAt(60, all) === '[]');
+store.fallback(work.url, '', null, null);
+store.fallback(never.url, '', null, null);
+check('A failing calendar is not stale at 30 minutes', staleAt(30, all) === '[]');
+check('A failing calendar is stale after 30 minutes, with its last good time; one that never loaded is not listed',
+  staleAt(31, all) === JSON.stringify([{ name: 'Work', lastGood: loadedAt }]));
+store.fallback(family.url, '', null, null);
+check('Several stale calendars are all listed', staleAt(36, all) === JSON.stringify([
+  { name: 'Work', lastGood: loadedAt }, { name: 'Family', lastGood: loadedAt + 5 * MINUTE }]));
+check('Only configured calendars are listed', staleAt(36, [family]) === JSON.stringify([
+  { name: 'Family', lastGood: loadedAt + 5 * MINUTE }]));
+load(work.url, 40);
+check('A good fetch clears the mark', staleAt(100, [work]) === '[]');
+
 console.log('\n' + (passed ? 'All tests passed!' : 'Some tests failed!'));
 process.exit(passed ? 0 : 1);
