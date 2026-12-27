@@ -73,18 +73,20 @@ Edit `config/settings.json`:
 
 ### Settings API access
 
-The `/api/settings` routes return and change your settings, including private
-calendar URLs, and have no login. By default they only answer requests from the
-server itself, which is what `liveboard-cli` uses.
+The `/api/settings` routes show and change your settings, and have no login. By
+default they only answer requests from the server itself. Run `liveboard-cli` on
+the server and leave `LIVEBOARD_URL` at its default, `http://localhost:3000`:
+with the server's hostname or network address, changes are refused.
 
-To open them to other devices, add this to `config/settings.json` and restart:
+To open them to other devices, add this top-level key to `config/settings.json`
+and restart:
 
 ```json
 "settingsApi": { "allowRemote": true }
 ```
 
-Do this at your own risk: anyone who can reach the server can then read your
-calendar URLs and change your settings.
+Do this at your own risk: anyone who can reach the server can then see your
+settings, with calendar URLs mostly hidden, and change them.
 
 A reverse proxy on the same machine makes every request look local. Block
 `/api/settings` in the proxy if you use one.
