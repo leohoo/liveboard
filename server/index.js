@@ -8,6 +8,7 @@ var timezone = require('./timezone');
 var weather = require('./weather');
 var profiles = require('./profiles');
 var meters = require('./meters');
+var access = require('./access');
 
 var app = express();
 var PORT = process.env.PORT || 3000;
@@ -38,6 +39,8 @@ var settings = loadSettings();
 
 // Serve static files from client directory
 app.use(express.static(path.join(__dirname, '..', 'client')));
+// Before the body parser, so a refused request's body is never parsed
+app.use('/api/settings', access.localOnly(function() { return settings; }));
 app.use(express.json());
 
 // Store connected clients

@@ -22,7 +22,8 @@ liveboard/
 │   ├── weather.js        # Weather fetching from tenki.jp
 │   ├── timezone.js       # Timezone conversion utilities
 │   ├── profiles.js       # Per-client module lists (?profile=NAME)
-│   └── meters.js         # Pushed meters: validation and store
+│   ├── meters.js         # Pushed meters: validation and store
+│   └── access.js         # Limits the settings routes to localhost
 ├── client/
 │   ├── index.html        # Dashboard page
 │   ├── styles/main.css   # Flexbox layout with -webkit- prefixes
@@ -51,7 +52,9 @@ liveboard/
 - `GET /` - Dashboard page
 - `GET /events` - SSE endpoint (config, update, display, reload events)
 - `GET /api/settings` - Get settings (calendar URLs masked)
+- `GET /api/settings/full` - Get settings with full calendar URLs
 - `POST /api/settings` - Update settings
+  - All `/api/settings` routes answer only localhost (403 otherwise) unless `"settingsApi": {"allowRemote": true}`
 - `POST /reload` - Force all clients to reload
 - `POST /api/push/meters` - Replace the meters widget's data (off unless `"meters": {"push": true}`; rows plus optional per-group notes; format in server/meters.js)
 - `GET /status` - Health check
@@ -108,6 +111,7 @@ var index = currentHour;  // Hour 10 (10:00-11:00) → index 10 → column "11"
 ## Git Workflow
 
 - Use squash merge for PRs
+- GitHub Actions runs `npm test` on every PR and on pushes to `main` (`.github/workflows/test.yml`). Add new test files to the `test` script in `package.json`, or CI won't run them
 
 ## Common Commands
 
