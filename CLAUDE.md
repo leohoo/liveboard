@@ -52,9 +52,8 @@ liveboard/
 - `GET /` - Dashboard page
 - `GET /events` - SSE endpoint (config, update, display, reload events)
 - `GET /api/settings` - Get settings (calendar URLs masked)
-- `GET /api/settings/full` - Get settings with full calendar URLs
 - `POST /api/settings` - Update settings
-  - All `/api/settings` routes answer only localhost (403 otherwise) unless `"settingsApi": {"allowRemote": true}`
+  - Both `/api/settings` routes answer only localhost (403 otherwise) unless `"settingsApi": {"allowRemote": true}`
 - `POST /reload` - Force all clients to reload
 - `POST /api/push/meters` - Replace the meters widget's data (off unless `"meters": {"push": true}`; rows plus optional per-group notes; format in server/meters.js)
 - `GET /status` - Health check

@@ -1,8 +1,8 @@
 /**
  * Who may use the settings routes.
  *
- * They return and overwrite private calendar URLs and have no login, so only
- * this machine may use them, unless settings.json has
+ * They show and overwrite the settings and have no login, so only this
+ * machine may use them, unless settings.json has
  * "settingsApi": { "allowRemote": true }.
  */
 

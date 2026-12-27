@@ -450,11 +450,6 @@ app.get('/api/settings', function(req, res) {
   res.json(safeSettings);
 });
 
-// Get full settings (for admin page editing)
-app.get('/api/settings/full', function(req, res) {
-  res.json(settings);
-});
-
 // Update settings
 app.post('/api/settings', function(req, res) {
   try {
