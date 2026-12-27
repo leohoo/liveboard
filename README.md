@@ -71,6 +71,24 @@ Edit `config/settings.json`:
 }
 ```
 
+### Settings API access
+
+The `/api/settings` routes return and change your settings, including private
+calendar URLs, and have no login. By default they only answer requests from the
+server itself, which is what `liveboard-cli` uses.
+
+To open them to other devices, add this to `config/settings.json` and restart:
+
+```json
+"settingsApi": { "allowRemote": true }
+```
+
+Do this at your own risk: anyone who can reach the server can then read your
+calendar URLs and change your settings.
+
+A reverse proxy on the same machine makes every request look local. Block
+`/api/settings` in the proxy if you use one.
+
 ### Finding your tenki.jp path
 
 1. Go to [tenki.jp](https://tenki.jp)
